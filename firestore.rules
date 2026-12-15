@@ -1,0 +1,443 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        (request.auth.token.email == 'uzorbenny51@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Entity validation blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'role',
+        'canTrade', 'canStake', 'canAutomate', 'isSuspended',
+        'biometricEnabled', 'backupVerified', 'totalVolumeUsd',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'role',
+        'canTrade', 'canStake', 'canAutomate', 'isSuspended',
+        'biometricEnabled', 'backupVerified', 'totalVolumeUsd',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+      data.role in ['admin', 'trader', 'viewer'] &&
+      data.canTrade is bool &&
+      data.canStake is bool &&
+      data.canAutomate is bool &&
+      data.isSuspended is bool &&
+      data.biometricEnabled is bool &&
+      data.backupVerified is bool &&
+      data.totalVolumeUsd is number && data.totalVolumeUsd >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+      isValidId(data.uid) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidSystemConfig(data) {
+      return data.keys().hasAll([
+        'takerFeeBps', 'makerFeeBps', 'stakingFeeBps',
+        'gasOptimizationEnabled', 'maxDailyWithdrawalUsd',
+        'maintenanceMode', 'updatedBy', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'takerFeeBps', 'makerFeeBps', 'stakingFeeBps',
+        'gasOptimizationEnabled', 'maxDailyWithdrawalUsd',
+        'maintenanceMode', 'updatedBy', 'updatedAt'
+      ]) &&
+      data.takerFeeBps is number && data.takerFeeBps >= 0 && data.takerFeeBps <= 500 &&
+      data.makerFeeBps is number && data.makerFeeBps >= 0 && data.makerFeeBps <= 500 &&
+      data.stakingFeeBps is number && data.stakingFeeBps >= 0 && data.stakingFeeBps <= 1000 &&
+      data.gasOptimizationEnabled is bool &&
+      data.maxDailyWithdrawalUsd is number && data.maxDailyWithdrawalUsd >= 0 && data.maxDailyWithdrawalUsd <= 100000000 &&
+      data.maintenanceMode is bool &&
+      data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidChainWallet(data) {
+      return data.keys().hasAll([
+        'ownerId', 'chainId', 'chainName', 'symbol', 'address',
+        'derivationPath', 'balance', 'stakedAmount', 'pendingRewards',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'chainId', 'chainName', 'symbol', 'address',
+        'derivationPath', 'balance', 'stakedAmount', 'pendingRewards',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.chainId in ['eth', 'bsc', 'sol', 'matic', 'arb', 'base', 'btc', 'avax'] &&
+      data.chainName is string && data.chainName.size() >= 1 && data.chainName.size() <= 40 &&
+      data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 16 &&
+      data.address is string && data.address.size() >= 10 && data.address.size() <= 128 &&
+      data.derivationPath is string && data.derivationPath.size() >= 3 && data.derivationPath.size() <= 64 &&
+      data.balance is number && data.balance >= 0 &&
+      data.stakedAmount is number && data.stakedAmount >= 0 &&
+      data.pendingRewards is number && data.pendingRewards >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidExchangeLink(data) {
+      return data.keys().hasAll([
+        'ownerId', 'exchange', 'label', 'apiKeyMasked', 'mode', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'exchange', 'label', 'apiKeyMasked', 'mode', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.exchange in ['Binance', 'Bybit', 'MEXC'] &&
+      data.label is string && data.label.size() >= 1 && data.label.size() <= 64 &&
+      data.apiKeyMasked is string && data.apiKeyMasked.size() >= 4 && data.apiKeyMasked.size() <= 40 &&
+      data.mode in ['live', 'testnet'] &&
+      data.status in ['connected', 'revoked'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+        'ownerId', 'ownerEmail', 'type', 'venue', 'asset', 'side',
+        'amount', 'priceUsd', 'notionalUsd', 'feeUsd', 'gasSavedUsd',
+        'executionMs', 'status', 'txHash', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'ownerEmail', 'type', 'venue', 'asset', 'side',
+        'amount', 'priceUsd', 'notionalUsd', 'feeUsd', 'gasSavedUsd',
+        'executionMs', 'status', 'txHash', 'createdAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 254 &&
+      data.type in ['swap', 'exchange_order', 'stake', 'unstake', 'claim_reward', 'transfer', 'strategy_exec'] &&
+      data.venue is string && data.venue.size() >= 1 && data.venue.size() <= 32 &&
+      data.asset is string && data.asset.size() >= 1 && data.asset.size() <= 24 &&
+      data.side in ['buy', 'sell', 'send', 'receive', 'stake', 'unstake'] &&
+      data.amount is number && data.amount >= 0 &&
+      data.priceUsd is number && data.priceUsd >= 0 &&
+      data.notionalUsd is number && data.notionalUsd >= 0 &&
+      data.feeUsd is number && data.feeUsd >= 0 &&
+      data.gasSavedUsd is number && data.gasSavedUsd >= 0 &&
+      data.executionMs is number && data.executionMs >= 0 &&
+      data.status in ['completed', 'pending', 'failed'] &&
+      data.txHash is string && data.txHash.size() >= 4 && data.txHash.size() <= 128 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidStrategy(data) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'kind', 'exchange', 'pair', 'allocationUsd',
+        'targetParam', 'status', 'totalTrades', 'realizedPnlUsd', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'name', 'kind', 'exchange', 'pair', 'allocationUsd',
+        'targetParam', 'status', 'totalTrades', 'realizedPnlUsd', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+      data.kind in ['dca', 'grid', 'rsi_mean_reversion', 'trailing_stop'] &&
+      data.exchange in ['Binance', 'Bybit', 'MEXC'] &&
+      data.pair is string && data.pair.size() >= 3 && data.pair.size() <= 24 &&
+      data.allocationUsd is number && data.allocationUsd >= 0 &&
+      data.targetParam is string && data.targetParam.size() >= 1 && data.targetParam.size() <= 120 &&
+      data.status in ['active', 'paused', 'completed'] &&
+      data.totalTrades is number && data.totalTrades >= 0 &&
+      data.realizedPnlUsd is number &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll([
+        'ownerId', 'symbol', 'condition', 'targetPrice', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'symbol', 'condition', 'targetPrice', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 24 &&
+      data.condition in ['above', 'below'] &&
+      data.targetPrice is number && data.targetPrice > 0 &&
+      data.status in ['active', 'triggered', 'dismissed'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+        'actorUid', 'actorEmail', 'action', 'category', 'detail', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'actorUid', 'actorEmail', 'action', 'category', 'detail', 'createdAt'
+      ]) &&
+      isValidId(data.actorUid) &&
+      data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 254 &&
+      data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+      data.category in ['auth', 'vault', 'trade', 'staking', 'strategy', 'alert', 'admin'] &&
+      data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 240 &&
+      data.createdAt is timestamp;
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().role == 'trader' &&
+            incoming().canTrade == true &&
+            incoming().canStake == true &&
+            incoming().canAutomate == true &&
+            incoming().isSuspended == false
+          )
+        );
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'canTrade', 'canStake', 'canAutomate', 'isSuspended', 'totalVolumeUsd', 'updatedAt'
+            ])
+          ) ||
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'biometricEnabled', 'backupVerified', 'totalVolumeUsd', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admins collection
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminRecord(incoming()) &&
+        incoming().uid == userId && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // System Config collection
+    match /systemConfig/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(configId) && isAdmin() && isValidSystemConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && isAdmin() && isValidSystemConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'takerFeeBps', 'makerFeeBps', 'stakingFeeBps',
+          'gasOptimizationEnabled', 'maxDailyWithdrawalUsd',
+          'maintenanceMode', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Multi-chain Wallets collection
+    match /wallets/{walletId} {
+      allow get: if isValidId(walletId) && ((resource != null && isOwner(existing().ownerId)) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(walletId) &&
+        isValidChainWallet(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(walletId) &&
+        isValidChainWallet(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().chainId == existing().chainId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'address', 'balance', 'stakedAmount', 'pendingRewards', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(walletId) && ((resource != null && isOwner(existing().ownerId)) || isAdmin());
+    }
+
+    // Exchange Links collection
+    match /exchangeLinks/{linkId} {
+      allow get: if isValidId(linkId) && ((resource != null && isOwner(existing().ownerId)) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(linkId) &&
+        isValidExchangeLink(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(linkId) &&
+        isValidExchangeLink(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().exchange == existing().exchange &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['label', 'status', 'mode', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(linkId) && ((resource != null && isOwner(existing().ownerId)) || isAdmin());
+    }
+
+    // Transactions ledger
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && ((resource != null && isOwner(existing().ownerId)) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(txId) &&
+        isValidTransaction(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(txId) &&
+        isValidTransaction(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId) &&
+            existing().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'txHash', 'executionMs'])
+          )
+        );
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    // Automated Trading Strategies
+    match /strategies/{strategyId} {
+      allow get: if isValidId(strategyId) && ((resource != null && isOwner(existing().ownerId)) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(strategyId) &&
+        isValidStrategy(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(strategyId) &&
+        isValidStrategy(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId) &&
+            existing().status != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'allocationUsd', 'targetParam', 'status', 'totalTrades', 'realizedPnlUsd', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(strategyId) && ((resource != null && isOwner(existing().ownerId)) || isAdmin());
+    }
+
+    // Real-Time Price Alerts
+    match /alerts/{alertId} {
+      allow get: if isValidId(alertId) && ((resource != null && isOwner(existing().ownerId)) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(alertId) &&
+        isValidAlert(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(alertId) &&
+        isValidAlert(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['targetPrice', 'condition', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(alertId) && ((resource != null && isOwner(existing().ownerId)) || isAdmin());
+    }
+
+    // Activity Logs
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && ((resource != null && isOwner(existing().actorUid)) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.actorUid == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidActivityLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // Connection test doc
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list, write: if false;
+    }
+  }
+}

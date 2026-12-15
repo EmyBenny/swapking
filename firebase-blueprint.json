@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "BlackChair user account, role, permissions, and security flags.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "trader", "viewer"] },
+        "canTrade": { "type": "boolean" },
+        "canStake": { "type": "boolean" },
+        "canAutomate": { "type": "boolean" },
+        "isSuspended": { "type": "boolean" },
+        "biometricEnabled": { "type": "boolean" },
+        "backupVerified": { "type": "boolean" },
+        "totalVolumeUsd": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "canTrade", "canStake", "canAutomate", "isSuspended", "biometricEnabled", "backupVerified", "totalVolumeUsd", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicitly authorized admin grant document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Global platform fee schedule, gas optimization policy, and withdrawal limits.",
+      "type": "object",
+      "properties": {
+        "takerFeeBps": { "type": "number" },
+        "makerFeeBps": { "type": "number" },
+        "stakingFeeBps": { "type": "number" },
+        "gasOptimizationEnabled": { "type": "boolean" },
+        "maxDailyWithdrawalUsd": { "type": "number" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["takerFeeBps", "makerFeeBps", "stakingFeeBps", "gasOptimizationEnabled", "maxDailyWithdrawalUsd", "maintenanceMode", "updatedBy", "updatedAt"]
+    },
+    "ChainWallet": {
+      "title": "ChainWallet",
+      "description": "Multi-chain non-custodial wallet public metadata and tracked holdings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chainId": { "type": "string", "enum": ["eth", "bsc", "sol", "matic", "arb", "base", "btc", "avax"] },
+        "chainName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "address": { "type": "string", "minLength": 10, "maxLength": 128 },
+        "derivationPath": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "balance": { "type": "number" },
+        "stakedAmount": { "type": "number" },
+        "pendingRewards": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "chainId", "chainName", "symbol", "address", "derivationPath", "balance", "stakedAmount", "pendingRewards", "createdAt", "updatedAt"]
+    },
+    "ExchangeLink": {
+      "title": "ExchangeLink",
+      "description": "Non-secret metadata for connected exchange accounts (Bybit, Binance, MEXC).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exchange": { "type": "string", "enum": ["Binance", "Bybit", "MEXC"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "apiKeyMasked": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "mode": { "type": "string", "enum": ["live", "testnet"] },
+        "status": { "type": "string", "enum": ["connected", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "exchange", "label", "apiKeyMasked", "mode", "status", "createdAt", "updatedAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Immutable trade, swap, transfer, and staking ledger record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerEmail": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "type": { "type": "string", "enum": ["swap", "exchange_order", "stake", "unstake", "claim_reward", "transfer", "strategy_exec"] },
+        "venue": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "asset": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "side": { "type": "string", "enum": ["buy", "sell", "send", "receive", "stake", "unstake"] },
+        "amount": { "type": "number" },
+        "priceUsd": { "type": "number" },
+        "notionalUsd": { "type": "number" },
+        "feeUsd": { "type": "number" },
+        "gasSavedUsd": { "type": "number" },
+        "executionMs": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed", "pending", "failed"] },
+        "txHash": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerEmail", "type", "venue", "asset", "side", "amount", "priceUsd", "notionalUsd", "feeUsd", "gasSavedUsd", "executionMs", "status", "txHash", "createdAt"]
+    },
+    "TradingStrategy": {
+      "title": "TradingStrategy",
+      "description": "Automated trading strategy rule (DCA, Grid, RSI Mean Reversion, Trailing Stop).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["dca", "grid", "rsi_mean_reversion", "trailing_stop"] },
+        "exchange": { "type": "string", "enum": ["Binance", "Bybit", "MEXC"] },
+        "pair": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "allocationUsd": { "type": "number" },
+        "targetParam": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "paused", "completed"] },
+        "totalTrades": { "type": "number" },
+        "realizedPnlUsd": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "kind", "exchange", "pair", "allocationUsd", "targetParam", "status", "totalTrades", "realizedPnlUsd", "createdAt", "updatedAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "Real-time threshold price alert.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "condition": { "type": "string", "enum": ["above", "below"] },
+        "targetPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "triggered", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "symbol", "condition", "targetPrice", "status", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit trail of authentication, vault, trading, staking, and admin actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["auth", "vault", "trade", "staking", "strategy", "alert", "admin"] },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "category", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles, roles, permissions, and security preferences."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role grants checked by security rules."
+    },
+    "/systemConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Global platform configuration and fee schedule."
+    },
+    "/wallets/{walletId}": {
+      "schema": { "$ref": "#/entities/ChainWallet" },
+      "description": "Multi-chain tracked public wallet addresses and balances."
+    },
+    "/exchangeLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/ExchangeLink" },
+      "description": "Non-secret exchange connection metadata for Bybit, Binance, and MEXC."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Trading, swap, transfer, and staking transaction ledger."
+    },
+    "/strategies/{strategyId}": {
+      "schema": { "$ref": "#/entities/TradingStrategy" },
+      "description": "Automated trading strategy configurations."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "Real-time price alert rules."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable user and admin audit activity logs."
+    }
+  }
+}

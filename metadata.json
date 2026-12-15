@@ -1,0 +1,6 @@
+{
+  "name": "BlackChair",
+  "description": "Multi-chain non-custodial crypto vault, high-speed exchange execution hub (Bybit, Binance, MEXC), staking dashboard, automated strategies, and admin operations console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
